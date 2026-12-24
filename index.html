@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#3d6b35">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Goat Field">
+<title>Goat Field</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<style>
+:root{--g:#3d6b35;--g2:#e9f0e6;--ink:#222;--mute:#666;--line:#ddd;--warn:#9a5212;--bad:#a33;--bg:#faf9f6}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,Segoe UI,Roboto,sans-serif;font-size:17px;color:var(--ink);background:var(--bg);padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;background:var(--g);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;display:flex;align-items:center;gap:10px}
+header h1{font-size:18px;margin:0;flex:1}#sync{border:1px solid rgba(255,255,255,.6);background:transparent;color:#fff;border-radius:20px;padding:8px 14px;font-size:15px}#sync.wait{background:#fff;color:var(--warn);font-weight:600}
+nav{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;padding:12px 2px;font-size:14px;color:var(--mute);min-height:56px;border-top:3px solid transparent}nav button.on{color:var(--g);font-weight:700;border-top-color:var(--g)}
+main{padding:12px;max-width:680px;margin:0 auto}
+button{font-size:16px;font-family:inherit;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink)}button.p{background:var(--g);border-color:var(--g);color:#fff;font-weight:600}button.w{width:100%;margin-top:12px}button:disabled{opacity:.5}
+input,select,textarea{font-size:17px;font-family:inherit;padding:11px;border:1px solid var(--line);border-radius:10px;width:100%;background:#fff;color:var(--ink)}textarea{min-height:90px}
+label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}.r{display:flex;gap:8px}.r>*{flex:1;min-width:0}
+.c{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}.m{color:var(--mute);font-size:14px}
+.goat{display:flex;gap:10px;align-items:center;padding:9px;border-bottom:1px solid var(--line);background:#fff}.goat img,.goat .n{width:52px;height:52px;border-radius:8px;object-fit:cover;flex:none;background:#eee}.goat .n{display:flex;align-items:center;justify-content:center;font-size:22px}.goat>div:last-of-type{flex:1;min-width:0}
+.goat input[type=checkbox]{width:26px;height:26px;flex:none}.pill{display:inline-block;font-size:13px;padding:2px 8px;border-radius:20px;background:var(--g2);color:var(--g)}
+.al{border-left:4px solid var(--bad);background:#fbeeee;padding:8px 10px;border-radius:6px;margin:6px 0;font-size:15px}.al.s{border-color:var(--warn);background:#fdf5ea}
+.ck{display:flex;gap:10px;align-items:center;font-size:16px;color:var(--ink)}.ck input{width:24px;height:24px}
+.t{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#222;color:#fff;padding:12px 16px;border-radius:10px;z-index:20;max-width:92%;text-align:center}
+.ph{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.ph img{width:84px;height:84px;object-fit:cover;border-radius:8px}h2{font-size:21px;margin:4px 0 10px}h3{font-size:17px;margin:16px 0 6px}.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px}.chips button{white-space:nowrap;flex:none;padding:9px 12px}.chips .on{background:var(--g);color:#fff;border-color:var(--g)}
+</style>
+</head>
+<body>
+<header><h1>Goat Field</h1><button id="sync">Sync</button></header>
+<main id="main"></main>
+<nav id="nav"><button data-v="herd">Herd</button><button data-v="note">Note</button><button data-v="weigh">Weigh</button><button data-v="treat">Treat</button><button data-v="move">Move</button><button data-v="job">Job</button><button data-v="milk">Milk</button></nav>
+<script>
+'use strict';
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const uuid = () => { const b = crypto.getRandomValues(new Uint8Array(16)); return [...b].map(x => x.toString(16).padStart(2, '0')).join(''); };
+const opt = (xs, sel, blank) => (blank ? `<option value="">${blank === true ? '' : esc(blank)}</option>` : '') + xs.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}" ${String(v) === String(sel || '') ? 'selected' : ''}>${esc(t)}</option>`; }).join('');
+const val = s => { const e = $(s); return e ? e.value.trim() : ''; };
+let toastT; function toast(m, ms) { const o = $('.t'); if (o) o.remove(); const t = document.createElement('div'); t.className = 't'; t.setAttribute('role', 'status'); t.textContent = m; document.body.append(t); clearTimeout(toastT); toastT = setTimeout(() => t.remove(), ms || 3000); }
+
+// ---------- storage on the phone (IndexedDB)
+let dbp;
+function db() { return dbp = dbp || new Promise((ok, no) => { const r = indexedDB.open('goat-field', 1); r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('queue', { keyPath: 'n', autoIncrement: true }); }; r.onsuccess = () => ok(r.result); r.onerror = () => { dbp = null; no(r.error); }; }); }
+async function tx(store, mode, fn) { const d = await db(); return new Promise((ok, no) => { const t = d.transaction(store, mode), q = fn(t.objectStore(store)); t.oncomplete = () => ok(q && q.result); t.onerror = t.onabort = () => no(t.error); }); }
+const kvGet = k => tx('kv', 'readonly', s => s.get(k)), kvSet = (k, v) => tx('kv', 'readwrite', s => s.put(v, k));
+const queueAll = () => tx('queue', 'readonly', s => s.getAll());
+
+const S = { view: 'herd', q: '', cfg: null, snap: null, queue: [], syncing: false, team: '' };
+
+/** Saves entries on the phone in one step: either all of them are stored or none are. */
+async function save(list, msg) {
+  try { await tx('queue', 'readwrite', s => { let r; list.forEach(e => r = s.add(e)); return r; }); }
+  catch (e) { alert('NOT saved. The phone could not store it (' + (e && e.message || e) + '). Free up space and try again.'); return false; }
+  S.queue = await queueAll(); badge(); toast(msg || (navigator.onLine ? 'Saved' : 'Saved on this phone')); sync(); return true;
+}
+const entry = (type, data, date) => ({ id: uuid(), type, at: new Date().toISOString(), date: date || today(), data });
+function badge() { const n = S.queue.length, bad = S.queue.filter(e => e.error).length, b = $('#sync'); b.textContent = S.syncing ? 'Syncing\u2026' : bad ? bad + ' need a look' : n ? n + ' waiting to sync' : 'Synced'; b.classList.toggle('wait', n > 0 && !S.syncing); }
+
+// ---------- sync
+async function post(body) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 90000);
+  try {
+    // text/plain keeps the browser from sending a preflight request, which Apps Script cannot answer
+    const r = await fetch(S.cfg.u, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ key: S.cfg.k }, body)), redirect: 'follow', signal: ctl.signal });
+    const j = JSON.parse(await r.text());
+    if (!j.ok) { const e = new Error(j.error || 'The hub refused the request'); e.auth = j.auth === false; throw e; }
+    return j;
+  } finally { clearTimeout(t); }
+}
+async function sync(manual) {
+  if (!S.cfg || S.syncing) return; if (!navigator.onLine) { if (manual) toast('No signal. Entries are safe on this phone.'); return; }
+  S.syncing = true; badge(); let failed = '';
+  try {
+    const tried = {};
+    for (;;) {
+      S.queue = await queueAll();
+      const batch = []; let size = 0;
+      for (const e of S.queue) { if (tried[e.n] || (e.error && !manual)) continue; const len = JSON.stringify(e).length; if (batch.length && (size + len > 1500000 || batch.length >= 20)) break; batch.push(e); size += len; }
+      if (!batch.length) break;
+      batch.forEach(e => tried[e.n] = 1);
+      const res = {}; (await post({ entries: batch.map(e => ({ id: e.id, type: e.type, at: e.at, date: e.date, data: e.data })) })).results.forEach(r => res[r.id] = r);
+      // an entry leaves the phone only after the hub says it has it
+      await tx('queue', 'readwrite', s => { batch.forEach(e => { const r = res[e.id]; if (r && (r.status === 'saved' || r.status === 'duplicate')) s.delete(e.n); else if (r && r.status === 'error') s.put(Object.assign({}, e, { error: r.message || 'Not accepted' })); }); });
+    }
+    const snap = (await post({ snapshot: true })).snapshot;
+    if (snap) { S.snap = snap; await kvSet('snap', snap); }
+  } catch (e) { failed = e.auth ? e.message : 'Could not reach the hub. Entries are safe on this phone.'; }
+  S.queue = await queueAll(); S.syncing = false; badge();
+  if (failed) { if (manual || /not set up/.test(failed)) toast(failed, 5000); } else if (manual) toast('Up to date');
+  if (['herd', 'queue'].includes(S.view) && !document.activeElement.matches('input,textarea,select')) render();
+}
+
+// ---------- photos (shrunk before storing)
+const loadImg = f => new Promise((ok, no) => { const u = URL.createObjectURL(f), i = new Image(); i.onload = () => { URL.revokeObjectURL(u); ok(i); }; i.onerror = () => { URL.revokeObjectURL(u); no(new Error('Could not read that photo')); }; i.src = u; });
+function shrink(i, max, q) { const k = Math.min(1, max / Math.max(i.width, i.height)), c = document.createElement('canvas'); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', q); }
+let shots = [];
+function photoBox() { shots = []; return `<label>Photos</label><button type="button" id="pb">\u{1f4f7} Add photo</button><input type="file" id="pf" accept="image/*" multiple hidden><div class="ph" id="pp"></div>`; }
+function wirePhotos() {
+  $('#pb').onclick = () => $('#pf').click();
+  $('#pf').onchange = async e => { for (const f of [...e.target.files]) { try { const i = await loadImg(f); let q = .7, th = shrink(i, 220, q); while (th.length > 40000 && q > .3) { q -= .1; th = shrink(i, 180, q); } shots.push({ dataUrl: shrink(i, 1600, .82), thumbUrl: th }); } catch (x) { alert(x.message); } } e.target.value = ''; draw(); };
+  const draw = () => { $('#pp').innerHTML = shots.map((s, i) => `<img src="${s.thumbUrl}" data-i="${i}" alt="Photo ${i + 1}, tap to remove">`).join(''); $$('#pp img').forEach(m => m.onclick = () => { if (confirm('Remove this photo?')) { shots.splice(m.dataset.i, 1); draw(); } }); };
+}
+const photoEntries = (tgt, parentId, date, label, client, caption) => shots.map(s => entry('photo', Object.assign({ parentId, label, caption: caption || '', clientVisible: client }, s, tgt), date));
+
+// ---------- views
+$('#nav').onclick = e => { const v = e.target.dataset.v; if (v) go(v); };
+$('#sync').onclick = () => { if (!S.cfg) return; if (S.queue.length) go('queue'); sync(true); };
+function go(v, arg) { S.view = v; S.arg = arg; render(); scrollTo(0, 0); }
+const goats = () => (S.snap ? S.snap.goats : []), gname = id => (goats().find(g => g.id === id) || {}).name || id, team = id => ((S.snap ? S.snap.groups : []).find(g => g.id === id) || {});
+const pic = g => g.thumb ? `<img src="${esc(g.thumb)}" alt="">` : '<div class="n">\u{1f410}</div>';
+const sub = g => [g.sex, g.breed, g.age, g.tag ? 'tag ' + g.tag : g.tattoo ? 'tattoo ' + g.tattoo : ''].filter(Boolean).join(' \u00b7 ');
+const when = () => S.snap ? new Date(S.snap.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'never';
+function render() {
+  $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === S.view)); badge();
+  $('#nav').hidden = !S.cfg; if (!S.cfg) return setup();
+  if (!S.snap && S.view !== 'queue') { $('#main').innerHTML = `<div class="c"><p>Getting the herd from Goat Hub. This needs signal the first time.</p><button class="p" id="rt">Try now</button></div>`; $('#rt').onclick = () => sync(true).then(render); return; }
+  ({ herd, goat, note, weigh, treat, move, job, milk, queue })[S.view]();
+}
+function setup() {
+  const home = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  $('#main').innerHTML = `<h2>Set up this phone</h2>${home ? '' : `<div class="al s"><b>Do this first:</b> add this page to your home screen (Share, then Add to Home Screen), and open it from the new icon. Entries saved here in the browser are kept separately from the app.</div>`}
+    <div class="c"><label>Setup code from Goat Hub, Field app screen</label><textarea id="code" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea><button class="p w" id="ok">Set up</button></div>`;
+  $('#ok').onclick = async () => {
+    let c; try { const s = val('#code').replace(/\s/g, '').replace(/-/g, '+').replace(/_/g, '/'); c = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s), x => x.charCodeAt(0)))); if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(c.u) && !/^http:\/\/(localhost|127\.0\.0\.1)/.test(c.u) || !c.k) throw 0; } catch (e) { return alert('That code is not complete. Copy the whole code and paste it again.'); }
+    S.cfg = c; $('#ok').disabled = true; $('#ok').textContent = 'Checking\u2026';
+    try { S.snap = (await post({ snapshot: true })).snapshot; await kvSet('snap', S.snap); await kvSet('cfg', c); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); toast('Ready: ' + S.snap.goats.length + ' goats on this phone'); go('herd'); }
+    catch (e) { S.cfg = null; $('#ok').disabled = false; $('#ok').textContent = 'Set up'; alert(e.auth ? e.message : 'Could not reach the hub. Check your signal and the public web address, then try again.\n\n' + e.message); }
+  };
+}
+
+function herd() {
+  const draw = () => { const q = S.q.toLowerCase(), l = goats().filter(g => (!S.team || g.groupId === S.team) && (!q || [g.name, g.regName, g.tag, g.tattoo, g.breed].join(' ').toLowerCase().includes(q)));
+    $('#gl').innerHTML = l.map(g => `<div class="goat" data-id="${esc(g.id)}">${pic(g)}<div><b>${esc(g.name)}</b> <span class="pill">${esc(team(g.groupId).name || 'no team')}</span>${g.milk || g.meat ? ' <span style="color:var(--bad)">\u25cf withdrawal</span>' : ''}<div class="m">${esc(sub(g))}</div><div class="m">${esc([g.birth ? 'born ' + g.birth : '', g.dam ? 'dam ' + g.dam : ''].filter(Boolean).join(' \u00b7 '))}</div></div></div>`).join('') || '<p class="m" style="padding:12px">No match.</p>';
+    $('#gc').textContent = l.length + ' shown'; $$('#gl .goat').forEach(e => e.onclick = () => go('goat', e.dataset.id)); };
+  $('#main').innerHTML = `<input id="q" type="search" placeholder="Name, tag or tattoo" value="${esc(S.q)}"><div class="chips" style="margin-top:8px"><button data-t="" class="${S.team ? '' : 'on'}">All</button>${S.snap.groups.map(g => `<button data-t="${esc(g.id)}" class="${S.team === g.id ? 'on' : ''}">${esc(g.name)}</button>`).join('')}</div>
+    <p class="m"><span id="gc"></span> \u00b7 as of ${esc(when())}</p><div class="c" style="padding:0;overflow:hidden" id="gl"></div>`;
+  $('#q').oninput = e => { S.q = e.target.value; draw(); }; $$('[data-t]').forEach(b => b.onclick = () => { S.team = b.dataset.t; herd(); }); draw();
+}
+function goat() {
+  const g = goats().find(x => x.id === S.arg); if (!g) return go('herd');
+  const mine = S.queue.filter(e => { const d = e.data; return d.goatId === g.id || (d.goatIds || []).includes(g.id) || (d.rows || []).some(r => r.goatId === g.id); });
+  $('#main').innerHTML = `<button id="bk">\u2190 Herd</button><div class="c" style="margin-top:10px"><div class="goat" style="border:0;padding:0">${pic(g)}<div><b style="font-size:20px">${esc(g.name)}</b><div class="m">${esc(sub(g))}</div></div></div>
+    ${g.milk ? `<div class="al">Milk withdrawal until <b>${esc(g.milk)}</b></div>` : ''}${g.meat ? `<div class="al">Meat withdrawal until <b>${esc(g.meat)}</b></div>` : ''}${g.due.map(d => `<div class="al s">${esc(d)}</div>`).join('')}
+    <p class="m">${esc([team(g.groupId).label, g.lb ? g.lb + ' lb on ' + g.lbDate : 'no weight yet', g.famacha ? 'FAMACHA ' + g.famacha : '', g.birth ? 'born ' + g.birth : '', g.dam ? 'dam ' + g.dam : '', g.sire ? 'sire ' + g.sire : ''].filter(Boolean).join(' \u00b7 '))}</p>
+    <div class="r"><button class="p" data-a="note">Note</button><button data-a="weigh">Weigh</button><button data-a="treat">Treat</button><button data-a="move">Move</button></div></div>
+    ${mine.length ? `<div class="c"><h3 style="margin-top:0">On this phone, waiting to sync</h3>${mine.map(e => `<div class="m">${esc(e.date)} \u00b7 ${esc(describe(e))}</div>`).join('')}</div>` : ''}
+    ${g.notes.length ? `<div class="c"><h3 style="margin-top:0">Latest notes</h3>${g.notes.map(n => `<div><span class="m">${esc(n.d)}</span> ${esc(n.t)}</div>`).join('')}</div>` : ''}<p class="m">As of ${esc(when())}</p>`;
+  $('#bk').onclick = () => go('herd'); $$('[data-a]').forEach(b => b.onclick = () => go(b.dataset.a, g.id));
+}
+const goatSel = (id, sel) => `<select id="${id}">${opt(goats().map(g => [g.id, g.name + (goats().filter(x => x.name === g.name).length > 1 ? ' (' + [g.birth, g.dam && 'dam ' + g.dam].filter(Boolean).join(', ') + ')' : '')]), sel, 'choose')}</select>`;
+/** Goat checklist with a team filter. Checks survive switching teams. */
+function pickList(host, picked, extra) {
+  let t = ''; const el = $(host);
+  const draw = () => { const l = goats().filter(g => !t || g.groupId === t);
+    el.innerHTML = `<div class="chips"><button type="button" data-pt="" class="${t ? '' : 'on'}">All</button>${S.snap.groups.map(g => `<button type="button" data-pt="${esc(g.id)}" class="${t === g.id ? 'on' : ''}">${esc(g.name)}</button>`).join('')}</div><p class="m"><b>${picked.size}</b> picked \u00b7 <a href="#" id="pa">pick all shown</a> \u00b7 <a href="#" id="pn">clear</a></p>
+      <div class="c" style="padding:0">${l.map(g => `<label class="goat" style="margin:0;font-size:17px;color:var(--ink)"><input type="checkbox" value="${esc(g.id)}" ${picked.has(g.id) ? 'checked' : ''}>${pic(g)}<div><b>${esc(g.name)}</b><div class="m">${esc(sub(g))}</div><div class="m">${esc(team(g.groupId).name || '')}</div></div></label>`).join('')}</div>`;
+    el.querySelectorAll('[data-pt]').forEach(b => b.onclick = () => { t = b.dataset.pt; draw(); });
+    el.querySelectorAll('input').forEach(c => c.onchange = () => { c.checked ? picked.add(c.value) : picked.delete(c.value); el.querySelector('p b').textContent = picked.size; if (extra) extra(); });
+    $('#pa').onclick = e => { e.preventDefault(); l.forEach(g => picked.add(g.id)); draw(); if (extra) extra(); }; $('#pn').onclick = e => { e.preventDefault(); picked.clear(); draw(); if (extra) extra(); }; };
+  draw();
+}
+
+function note() {
+  $('#main').innerHTML = `<h2>Note</h2><div class="c"><div class="r"><div><label>About</label><select id="k">${opt([['g', 'A goat'], ['t', 'A team'], ['j', 'A job']], 'g')}</select></div><div id="w"></div></div><label>Date</label><input type="date" id="d" value="${today()}"><label>Note</label><textarea id="n"></textarea>${photoBox()}<label class="ck"><input type="checkbox" id="cv"> Client can see this</label><button class="p w" id="s">Save note</button></div>`;
+  const who = () => { const k = val('#k'); $('#w').innerHTML = k === 'g' ? '<label>Goat</label>' + goatSel('x', S.arg) : k === 't' ? `<label>Team</label><select id="x">${opt(S.snap.groups.map(g => [g.id, g.name]), '', 'choose')}</select>` : `<label>Job</label><select id="x">${opt(S.snap.jobs.map(j => [j.id, j.client]), S.snap.jobs.length === 1 ? S.snap.jobs[0].id : '', 'choose')}</select>`; };
+  $('#k').onchange = who; who(); wirePhotos();
+  $('#s').onclick = async () => { const x = val('#x'), n = val('#n'), k = val('#k'), date = val('#d') || today(), c = $('#cv').checked; if (!x) return alert('Pick who or what this is about.'); if (!n && !shots.length) return alert('Write a note or add a photo.');
+    const tgt = k === 'g' ? { goatId: x } : k === 't' ? { groupId: x } : { jobId: x }, label = k === 'g' ? gname(x) : k === 't' ? team(x).name : 'Job';
+    const list = [], e = entry('observation', Object.assign({ note: n, clientVisible: c }, tgt), date); if (n) list.push(e); list.push(...photoEntries(tgt, n ? e.id : '', date, label, c, '')); if (await save(list)) go(k === 'g' && S.arg ? 'goat' : 'note', k === 'g' && S.arg ? x : undefined); };
+}
+function weigh() {
+  const one = S.arg, l0 = () => one ? goats().filter(g => g.id === one) : goats().filter(g => !S.team || g.groupId === S.team);
+  const held = {};
+  $('#main').innerHTML = `<h2>Weigh and score</h2><div class="c"><div class="r"><div><label>Date</label><input type="date" id="d" value="${today()}"></div><div><label>Method</label><select id="me">${opt(['Scale', 'Weight tape', 'Estimate'])}</select></div></div></div>${one ? '' : '<div class="chips" id="tc"></div>'}<div id="wl"></div><button class="p w" id="s">Save</button>`;
+  const draw = () => { if (!one) { $('#tc').innerHTML = `<button data-wt="" class="${S.team ? '' : 'on'}">All</button>` + S.snap.groups.map(g => `<button data-wt="${esc(g.id)}" class="${S.team === g.id ? 'on' : ''}">${esc(g.name)}</button>`).join(''); $$('[data-wt]').forEach(b => b.onclick = () => { S.team = b.dataset.wt; draw(); }); }
+    $('#wl').innerHTML = l0().map(g => { const h = held[g.id] || {}; return `<div class="c" data-g="${esc(g.id)}"><b>${esc(g.name)}</b> <span class="m">${esc(g.lb ? 'last ' + g.lb + ' lb, ' + g.lbDate : sub(g))}</span><div class="r"><div><label>lb</label><input type="number" inputmode="decimal" step="0.1" min="0" data-f="lb" value="${esc(h.lb)}"></div><div><label>Condition</label><select data-f="bcs">${opt(['1', '1.5', '2', '2.5', '3', '3.5', '4', '4.5', '5'], h.bcs, true)}</select></div><div><label>FAMACHA</label><select data-f="famacha">${opt(['1', '2', '3', '4', '5'], h.famacha, true)}</select></div></div></div>`; }).join('');
+    $$('#wl [data-f]').forEach(e => e.oninput = () => { const id = e.closest('[data-g]').dataset.g; (held[id] = held[id] || {})[e.dataset.f] = e.value; }); };
+  draw();
+  $('#s').onclick = async () => { const rows = Object.keys(held).map(id => ({ goatId: id, lb: Number(held[id].lb) > 0 ? Number(held[id].lb) : '', bcs: held[id].bcs || '', famacha: held[id].famacha || '' })).filter(r => r.lb || r.bcs || r.famacha); if (!rows.length) return alert('Enter at least one weight or score.');
+    if (await save([entry('weights', { method: val('#me'), rows }, val('#d'))], 'Saved ' + rows.length + ' goat(s)')) go(one ? 'goat' : 'weigh', one); };
+}
+const plus = (iso, n) => { if (n === '' || isNaN(n)) return ''; const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + Number(n)); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+function treat() {
+  const one = S.arg, picked = new Set(one ? [one] : []);
+  $('#main').innerHTML = `<h2>Treatment or shot</h2><div class="c"><div class="r"><div><label>Date</label><input type="date" id="d" value="${today()}"></div><div><label>Type</label><select id="ty">${opt(S.snap.healthTypes, 'Treatment', 'choose')}</select></div></div>
+    <div class="r"><div><label>Product</label><input id="pr"></div><div><label>Dose</label><input id="ds" placeholder="e.g. 2 mL"></div></div><div class="r"><div><label>Route</label><select id="ro">${opt(['SubQ', 'IM', 'Oral', 'Topical', 'Pour-on', 'Intranasal', 'Other'], '', true)}</select></div><div><label>Lot #</label><input id="lo"></div></div>
+    <label>Reason or symptoms</label><input id="re"><div class="r"><div><label>Milk withdrawal, days</label><input type="number" min="0" inputmode="numeric" id="mi"></div><div><label>Meat withdrawal, days</label><input type="number" min="0" inputmode="numeric" id="mt"></div></div><p class="m" id="cl">Use the days on the label or from your vet.</p>
+    <div class="r"><div><label>Next dose due</label><input type="date" id="nx"></div><div><label>Look again on</label><input type="date" id="fu"></div></div><label>Given by</label><input id="by" value="${esc(S.cfg.by || '')}"><label>Notes</label><input id="n"></div><h3>Goats</h3><div id="pk"></div><button class="p w" id="s">Save</button>`;
+  pickList('#pk', picked);
+  const cl = () => { const d = val('#d') || today(), a = plus(d, val('#mi')), b = plus(d, val('#mt')); $('#cl').innerHTML = a || b ? [a && 'Milk clears after <b>' + a + '</b>', b && 'Meat clears after <b>' + b + '</b>'].filter(Boolean).join(' \u00b7 ') : 'Use the days on the label or from your vet.'; };
+  ['#mi', '#mt', '#d'].forEach(i => $(i).oninput = cl);
+  $('#s').onclick = async () => { if (!val('#ty')) return alert('Pick a type.'); if (!picked.size) return alert('Pick at least one goat.'); if (picked.size > 1 && !confirm('Save ' + val('#ty') + (val('#pr') ? ' (' + val('#pr') + ')' : '') + ' for ' + picked.size + ' goats?')) return;
+    S.cfg.by = val('#by'); kvSet('cfg', S.cfg);
+    if (await save([entry('health', { type: val('#ty'), product: val('#pr'), dose: val('#ds'), route: val('#ro'), lot: val('#lo'), reason: val('#re'), milkDays: val('#mi'), meatDays: val('#mt'), nextDue: val('#nx'), followUp: val('#fu'), givenBy: val('#by'), notes: val('#n'), goatIds: [...picked] }, val('#d'))])) go(one ? 'goat' : 'treat', one); };
+}
+function move() {
+  const one = S.arg, picked = new Set(one ? [one] : []);
+  $('#main').innerHTML = `<h2>Move goats</h2><div class="c"><label>To team</label><select id="to">${opt(S.snap.groups.map(g => [g.id, g.label]), '', 'choose')}</select><div class="r"><div><label>Date</label><input type="date" id="d" value="${today()}"></div><div><label>Reason</label><input id="re"></div></div></div><div id="pk"></div><button class="p w" id="s">Move goats</button>`;
+  pickList('#pk', picked);
+  $('#s').onclick = async () => { const to = val('#to'); if (!to) return alert('Pick a team.'); if (!picked.size) return alert('Pick at least one goat.'); if (!confirm('Move ' + picked.size + ' goat(s) to ' + team(to).name + '?')) return;
+    if (await save([entry('move', { toGroupId: to, goatIds: [...picked], reason: val('#re') }, val('#d'))])) { goats().forEach(g => { if (picked.has(g.id)) g.groupId = to; }); kvSet('snap', S.snap); go(one ? 'goat' : 'move', one); } };
+}
+function job() {
+  const js = S.snap.jobs; if (!js.length) { $('#main').innerHTML = '<h2>Site check</h2><div class="c">No scheduled or deployed jobs. Set a job to Scheduled or Deployed in Goat Hub, then sync.</div>'; return; }
+  $('#main').innerHTML = `<h2>Site check</h2><div class="c"><label>Job</label><select id="j">${opt(js.map(j => [j.id, j.client]), S.arg || js[0].id)}</select><p class="m" id="ad"></p><div class="r"><div><label>Date</label><input type="date" id="d" value="${today()}"></div><div><label id="cl">Goats counted</label><input type="number" inputmode="numeric" min="0" id="co"></div></div><div id="cw"></div>
+    <div class="r"><div><label>Water</label><select id="wa">${opt(['OK', 'Refilled', 'Problem'], '', true)}</select></div><div><label>Minerals</label><select id="mi">${opt(['OK', 'Refilled', 'Problem'], '', true)}</select></div></div><div class="r"><div><label>Fence</label><select id="fe">${opt(['OK', 'Fixed', 'Problem'], '', true)}</select></div><div><label>Fence kV</label><input type="number" inputmode="decimal" step="0.1" min="0" id="kv"></div></div>
+    <div class="r"><div><label>Hay</label><select id="ha">${opt(['Not needed', 'OK', 'Refilled', 'Problem'], '', true)}</select></div><div><label>% cleared</label><input type="number" inputmode="numeric" min="0" max="100" id="pr"></div></div><label>Goats look</label><select id="he">${opt(['healthy', 'one to watch', 'needs treatment'], '', true)}</select><label>Notes</label><textarea id="n"></textarea>${photoBox()}<label class="ck"><input type="checkbox" id="cv"> Client can see the notes, % cleared and photos</label><button class="p w" id="s">Save check</button></div>`;
+  wirePhotos();
+  const exp = () => goats().filter(g => g.groupId === (js.find(j => j.id === val('#j')) || {}).teamId).length;
+  const up = () => { const j = js.find(x => x.id === val('#j')), n = exp(), c = val('#co'); $('#ad').innerHTML = j.address ? `<a href="https://maps.google.com/?q=${encodeURIComponent(j.address)}">${esc(j.address)}</a>` : ''; $('#cl').textContent = 'Goats counted (should be ' + n + ')'; $('#cw').innerHTML = c !== '' && Number(c) !== n ? `<div class="al"><b>${Number(c) < n ? (n - c) + ' missing' : (c - n) + ' extra'}.</b> Team: ${esc(goats().filter(g => g.groupId === j.teamId).map(g => g.name).join(', '))}</div>` : ''; };
+  $('#j').onchange = up; $('#co').oninput = up; up();
+  $('#s').onclick = async () => { if (val('#co') === '' && !confirm('No goat count. Save anyway?')) return; const id = val('#j'), date = val('#d') || today(), c = $('#cv').checked, e = entry('sitecheck', { jobId: id, count: val('#co'), water: val('#wa'), minerals: val('#mi'), fence: val('#fe'), kv: val('#kv'), hay: val('#ha'), progress: val('#pr'), health: val('#he'), notes: val('#n'), clientVisible: c }, date);
+    if (await save([e, ...photoEntries({ jobId: id }, e.id, date, 'Site check', c, '')])) go('job', id); };
+}
+function milk() {
+  const does = goats().filter(g => g.sex === 'Doe' && (!S.team || g.groupId === S.team)), held = {};
+  $('#main').innerHTML = `<h2>Milk</h2><div class="c"><div class="r"><div><label>Date</label><input type="date" id="d" value="${today()}"></div><div><label>Milking</label><select id="se">${opt(['AM', 'PM'], new Date().getHours() < 12 ? 'AM' : 'PM')}</select></div></div></div><div class="chips"><button data-kt="" class="${S.team ? '' : 'on'}">All does</button>${S.snap.groups.map(g => `<button data-kt="${esc(g.id)}" class="${S.team === g.id ? 'on' : ''}">${esc(g.name)}</button>`).join('')}</div><div class="c" style="padding:0">${does.map(g => `<div class="goat">${pic(g)}<div><b>${esc(g.name)}</b>${g.milk ? `<div style="color:var(--bad)"><b>DO NOT SELL</b> until after ${esc(g.milk)}</div>` : ''}<div class="m">${esc(sub(g))}</div></div><input type="number" step="0.1" min="0" inputmode="decimal" placeholder="lb" style="width:92px;flex:none" data-k="${esc(g.id)}" aria-label="Pounds for ${esc(g.name)}"></div>`).join('')}</div><button class="p w" id="s">Save milk</button>`;
+  $$('[data-kt]').forEach(b => b.onclick = () => { if ($$('[data-k]').some(i => i.value) && !confirm('Weights typed here are not saved yet. Switch anyway?')) return; S.team = b.dataset.kt; milk(); });
+  $('#s').onclick = async () => { const rows = $$('[data-k]').filter(i => Number(i.value) > 0).map(i => ({ goatId: i.dataset.k, lb: Number(i.value) })); if (!rows.length) return alert('Enter at least one weight.'); if (await save([entry('milk', { session: val('#se'), rows }, val('#d'))], 'Saved ' + rows.length + ' doe(s)')) go('milk'); };
+}
+function describe(e) { const d = e.data, who = d.goatId ? gname(d.goatId) : d.goatIds ? (d.goatIds.length === 1 ? gname(d.goatIds[0]) : d.goatIds.length + ' goats') : d.rows ? (d.rows.length === 1 ? gname(d.rows[0].goatId) : d.rows.length + ' goats') : d.jobId ? ((S.snap && S.snap.jobs.find(j => j.id === d.jobId)) || {}).client || 'job' : d.groupId ? team(d.groupId).name : '';
+  return ({ observation: 'Note', weights: 'Weights', health: d.type, move: 'Move to ' + (team(d.toGroupId).name || ''), sitecheck: 'Site check', milk: 'Milk ' + d.session, photo: 'Photo' })[e.type] + ' \u00b7 ' + who + (d.note ? ': ' + d.note.slice(0, 60) : ''); }
+function queue() {
+  $('#main').innerHTML = `<h2>Waiting to sync (${S.queue.length})</h2>${S.queue.map(e => `<div class="c"><b>${esc(describe(e))}</b><div class="m">${esc(e.date)} \u00b7 entered ${esc(new Date(e.at).toLocaleString())}</div>${e.error ? `<div class="al">The hub did not accept this: ${esc(e.error)}</div><button data-x="${e.n}">Delete from phone</button>` : ''}</div>`).join('') || '<div class="c">Everything on this phone has been saved to Goat Hub.</div>'}
+    <button class="p w" id="sn">Sync now</button><p class="m">Herd list as of ${esc(when())}. This phone: ${esc(S.cfg.n)}. Don\u2019t delete the app while anything is waiting.</p>`;
+  $('#sn').onclick = () => sync(true);
+  $$('[data-x]').forEach(b => b.onclick = async () => { if (!confirm('Delete this entry? It has not been saved to Goat Hub.')) return; await tx('queue', 'readwrite', s => s.delete(Number(b.dataset.x))); S.queue = await queueAll(); render(); });
+}
+
+(async () => {
+  try { S.cfg = await kvGet('cfg') || null; S.snap = await kvGet('snap') || null; S.queue = await queueAll(); }
+  catch (e) { $('#main').innerHTML = '<div class="al">This browser will not let the app store data. Turn off private browsing and open it again.</div>'; return; }
+  render(); sync();
+  addEventListener('online', () => sync()); document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); }); setInterval(() => { if (S.queue.length && !document.hidden) sync(); }, 60000);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => toast('Offline start could not be set up. Open this page once more with signal.', 6000));
+})();
+</script>
+</body>
+</html>
