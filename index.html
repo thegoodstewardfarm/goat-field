@@ -16,7 +16,7 @@
 header{position:sticky;top:0;z-index:5;background:var(--g);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;display:flex;align-items:center;gap:10px}
 header h1{font-size:18px;margin:0;flex:1}#sync{border:1px solid rgba(255,255,255,.6);background:transparent;color:#fff;border-radius:20px;padding:8px 14px;font-size:15px}#sync.wait{background:#fff;color:var(--warn);font-weight:600}
 nav{position:fixed;left:0;right:0;bottom:0;z-index:5;display:flex;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-nav button{flex:1;border:0;background:none;padding:12px 2px;font-size:14px;color:var(--mute);min-height:56px;border-top:3px solid transparent}nav button.on{color:var(--g);font-weight:700;border-top-color:var(--g)}
+nav button{flex:1;min-width:0;border:0;background:none;padding:12px 1px;font-size:13.5px;color:var(--mute);min-height:56px;border-top:3px solid transparent}nav button.on{color:var(--g);font-weight:700;border-top-color:var(--g)}
 main{padding:12px;max-width:680px;margin:0 auto}
 button{font-size:16px;font-family:inherit;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink)}button.p{background:var(--g);border-color:var(--g);color:#fff;font-weight:600}button.w{width:100%;margin-top:12px}button:disabled{opacity:.5}
 input,select,textarea{font-size:17px;font-family:inherit;padding:11px;border:1px solid var(--line);border-radius:10px;width:100%;background:#fff;color:var(--ink)}textarea{min-height:90px}
@@ -33,7 +33,7 @@ label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}.r{displa
 <body>
 <header><h1>Goat Field</h1><button id="sync">Sync</button></header>
 <main id="main"></main>
-<nav id="nav"><button data-v="herd">Herd</button><button data-v="note">Note</button><button data-v="weigh">Weigh</button><button data-v="treat">Treat</button><button data-v="move">Move</button><button data-v="job">Job</button><button data-v="milk">Milk</button></nav>
+<nav id="nav"><button data-v="herd">Herd</button><button data-v="note">Note</button><button data-v="weigh">Weigh</button><button data-v="treat">Treat</button><button data-v="move">Move</button><button data-v="job">Job</button><button data-v="milk">Milk</button><button data-v="feed">Feed</button></nav>
 <script>
 'use strict';
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -120,7 +120,7 @@ function render() {
   $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v === S.view)); badge();
   $('#nav').hidden = !S.cfg; if (!S.cfg) return setup();
   if (!S.snap && S.view !== 'queue') { $('#main').innerHTML = `<div class="c"><p>Getting the herd from Goat Hub. This needs signal the first time.</p><button class="p" id="rt">Try now</button></div>`; $('#rt').onclick = () => sync(true).then(render); return; }
-  ({ herd, goat, note, weigh, treat, move, job, milk, queue })[S.view]();
+  ({ herd, goat, note, weigh, treat, move, job, milk, feed, queue })[S.view]();
 }
 function setup() {
   const home = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
@@ -136,7 +136,7 @@ function setup() {
 
 function herd() {
   const draw = () => { const q = S.q.toLowerCase(), l = goats().filter(g => (!S.team || g.groupId === S.team) && (!q || [g.name, g.regName, g.tag, g.tattoo, g.breed].join(' ').toLowerCase().includes(q)));
-    $('#gl').innerHTML = l.map(g => `<div class="goat" data-id="${esc(g.id)}">${pic(g)}<div><b>${esc(g.name)}</b> <span class="pill">${esc(team(g.groupId).name || 'no team')}</span>${g.milk || g.meat ? ' <span style="color:var(--bad)">\u25cf withdrawal</span>' : ''}<div class="m">${esc(sub(g))}</div><div class="m">${esc([g.birth ? 'born ' + g.birth : '', g.dam ? 'dam ' + g.dam : ''].filter(Boolean).join(' \u00b7 '))}</div></div></div>`).join('') || '<p class="m" style="padding:12px">No match.</p>';
+    $('#gl').innerHTML = l.map(g => `<div class="goat" data-id="${esc(g.id)}">${pic(g)}<div><b>${esc(g.name)}</b> <span class="pill">${esc(team(g.groupId).name || 'no team')}</span>${g.milk || g.meat || g.stop ? ' <span style="color:var(--bad)">\u25cf withdrawal</span>' : ''}<div class="m">${esc(sub(g))}</div><div class="m">${esc([g.birth ? 'born ' + g.birth : '', g.dam ? 'dam ' + g.dam : ''].filter(Boolean).join(' \u00b7 '))}</div></div></div>`).join('') || '<p class="m" style="padding:12px">No match.</p>';
     $('#gc').textContent = l.length + ' shown'; $$('#gl .goat').forEach(e => e.onclick = () => go('goat', e.dataset.id)); };
   $('#main').innerHTML = `<input id="q" type="search" placeholder="Name, tag or tattoo" value="${esc(S.q)}"><div class="chips" style="margin-top:8px"><button data-t="" class="${S.team ? '' : 'on'}">All</button>${S.snap.groups.map(g => `<button data-t="${esc(g.id)}" class="${S.team === g.id ? 'on' : ''}">${esc(g.name)}</button>`).join('')}</div>
     <p class="m"><span id="gc"></span> \u00b7 as of ${esc(when())}</p><div class="c" style="padding:0;overflow:hidden" id="gl"></div>`;
@@ -144,9 +144,9 @@ function herd() {
 }
 function goat() {
   const g = goats().find(x => x.id === S.arg); if (!g) return go('herd');
-  const mine = S.queue.filter(e => { const d = e.data; return d.goatId === g.id || (d.goatIds || []).includes(g.id) || (d.rows || []).some(r => r.goatId === g.id); });
+  const mine = S.queue.filter(e => { const d = e.data; return d.goatId === g.id || (d.goatIds || []).includes(g.id) || (d.rows || []).some(r => r.goatId && r.goatId === g.id); });
   $('#main').innerHTML = `<button id="bk">\u2190 Herd</button><div class="c" style="margin-top:10px"><div class="goat" style="border:0;padding:0">${pic(g)}<div><b style="font-size:20px">${esc(g.name)}</b><div class="m">${esc(sub(g))}</div></div></div>
-    ${g.milk ? `<div class="al">Milk withdrawal until <b>${esc(g.milk)}</b></div>` : ''}${g.meat ? `<div class="al">Meat withdrawal until <b>${esc(g.meat)}</b></div>` : ''}${g.due.map(d => `<div class="al s">${esc(d)}</div>`).join('')}
+    ${g.stop ? `<div class="al"><b>DO NOT SELL MILK</b>: ${esc(g.stop)}</div>` : ''}${g.milk ? `<div class="al">Milk withdrawal until <b>${esc(g.milk)}</b></div>` : ''}${g.meat ? `<div class="al">Meat withdrawal until <b>${esc(g.meat)}</b></div>` : ''}${g.due.map(d => `<div class="al s">${esc(d)}</div>`).join('')}
     <p class="m">${esc([team(g.groupId).label, g.lb ? g.lb + ' lb on ' + g.lbDate : 'no weight yet', g.famacha ? 'FAMACHA ' + g.famacha : '', g.birth ? 'born ' + g.birth : '', g.dam ? 'dam ' + g.dam : '', g.sire ? 'sire ' + g.sire : ''].filter(Boolean).join(' \u00b7 '))}</p>
     <div class="r"><button class="p" data-a="note">Note</button><button data-a="weigh">Weigh</button><button data-a="treat">Treat</button><button data-a="move">Move</button></div></div>
     ${mine.length ? `<div class="c"><h3 style="margin-top:0">On this phone, waiting to sync</h3>${mine.map(e => `<div class="m">${esc(e.date)} \u00b7 ${esc(describe(e))}</div>`).join('')}</div>` : ''}
@@ -220,12 +220,27 @@ function job() {
 }
 function milk() {
   const does = goats().filter(g => g.sex === 'Doe' && (!S.team || g.groupId === S.team)), held = {};
-  $('#main').innerHTML = `<h2>Milk</h2><div class="c"><div class="r"><div><label>Date</label><input type="date" id="d" value="${today()}"></div><div><label>Milking</label><select id="se">${opt(['AM', 'PM'], new Date().getHours() < 12 ? 'AM' : 'PM')}</select></div></div></div><div class="chips"><button data-kt="" class="${S.team ? '' : 'on'}">All does</button>${S.snap.groups.map(g => `<button data-kt="${esc(g.id)}" class="${S.team === g.id ? 'on' : ''}">${esc(g.name)}</button>`).join('')}</div><div class="c" style="padding:0">${does.map(g => `<div class="goat">${pic(g)}<div><b>${esc(g.name)}</b>${g.milk ? `<div style="color:var(--bad)"><b>DO NOT SELL</b> until after ${esc(g.milk)}</div>` : ''}<div class="m">${esc(sub(g))}</div></div><input type="number" step="0.1" min="0" inputmode="decimal" placeholder="lb" style="width:92px;flex:none" data-k="${esc(g.id)}" aria-label="Pounds for ${esc(g.name)}"></div>`).join('')}</div><button class="p w" id="s">Save milk</button>`;
+  $('#main').innerHTML = `<h2>Milk</h2><div class="c"><div class="r"><div><label>Date</label><input type="date" id="d" value="${today()}"></div><div><label>Milking</label><select id="se">${opt(['AM', 'PM'], new Date().getHours() < 12 ? 'AM' : 'PM')}</select></div></div></div><div class="chips"><button data-kt="" class="${S.team ? '' : 'on'}">All does</button>${S.snap.groups.map(g => `<button data-kt="${esc(g.id)}" class="${S.team === g.id ? 'on' : ''}">${esc(g.name)}</button>`).join('')}</div><div class="c" style="padding:0">${does.map(g => `<div class="goat">${pic(g)}<div><b>${esc(g.name)}</b>${g.milk ? `<div style="color:var(--bad)"><b>DO NOT SELL</b> until after ${esc(g.milk)}</div>` : ''}${g.stop ? `<div style="color:var(--bad)"><b>DO NOT SELL</b>: ${esc(g.stop)}</div>` : ''}<div class="m">${esc(sub(g))}</div></div><input type="number" step="0.1" min="0" inputmode="decimal" placeholder="lb" style="width:92px;flex:none" data-k="${esc(g.id)}" aria-label="Pounds for ${esc(g.name)}"></div>`).join('')}</div><button class="p w" id="s">Save milk</button>`;
   $$('[data-kt]').forEach(b => b.onclick = () => { if ($$('[data-k]').some(i => i.value) && !confirm('Weights typed here are not saved yet. Switch anyway?')) return; S.team = b.dataset.kt; milk(); });
   $('#s').onclick = async () => { const rows = $$('[data-k]').filter(i => Number(i.value) > 0).map(i => ({ goatId: i.dataset.k, lb: Number(i.value) })); if (!rows.length) return alert('Enter at least one weight.'); if (await save([entry('milk', { session: val('#se'), rows }, val('#d'))], 'Saved ' + rows.length + ' doe(s)')) go('milk'); };
 }
-function describe(e) { const d = e.data, who = d.goatId ? gname(d.goatId) : d.goatIds ? (d.goatIds.length === 1 ? gname(d.goatIds[0]) : d.goatIds.length + ' goats') : d.rows ? (d.rows.length === 1 ? gname(d.rows[0].goatId) : d.rows.length + ' goats') : d.jobId ? ((S.snap && S.snap.jobs.find(j => j.id === d.jobId)) || {}).client || 'job' : d.groupId ? team(d.groupId).name : '';
-  return ({ observation: 'Note', weights: 'Weights', health: d.type, move: 'Move to ' + (team(d.toGroupId).name || ''), sitecheck: 'Site check', milk: 'Milk ' + d.session, photo: 'Photo' })[e.type] + ' \u00b7 ' + who + (d.note ? ': ' + d.note.slice(0, 60) : ''); }
+function feed() {
+  const fs = S.snap.feeds; if (!fs || !fs.length) { $('#main').innerHTML = `<h2>Feed</h2><div class="c">${fs ? 'No feeds in use. Add them on the Feed screen in Goat Hub, then sync.' : 'Sync once with signal to load your feeds.'}</div>`; return; }
+  const ts = S.snap.groups.filter(g => goats().some(a => a.groupId === g.id));
+  $('#main').innerHTML = `<h2>Feed</h2><div class="c"><div class="r"><div><label>Team</label><select id="tm">${opt(ts.map(g => [g.id, g.name]), S.arg || (ts.length === 1 ? ts[0].id : ''), 'choose')}</select></div><div><label>Date</label><input type="date" id="d" value="${today()}"></div></div><button id="same" class="w" style="margin-top:10px" hidden></button></div>
+    <div class="c">${fs.map(f => `<div data-f="${esc(f.id)}" style="padding:6px 0"><b>${esc(f.name)}</b><div class="r"><input type="number" step="0.01" min="0" inputmode="decimal" data-a aria-label="Amount of ${esc(f.name)}"><select data-u aria-label="Unit">${opt([['unit', f.unit]].concat(f.lbs ? [['lb', 'lb']] : []), f.lbs && f.type === 'Grain' ? 'lb' : 'unit')}</select></div></div>`).join('')}</div><div id="fw"></div><button class="p w" id="s">Save feeding</button>`;
+  const lf = () => (S.snap.lastFed || {})[val('#tm')];
+  const rows = () => $$('#main [data-f]').map(e => { const f = fs.find(x => x.id === e.dataset.f), u = e.querySelector('[data-u]').value; return { feedId: f.id, amount: Number(e.querySelector('[data-a]').value), unit: u, name: f.name, label: u === 'lb' ? 'lb' : f.unit }; }).filter(r => r.amount > 0);
+  const risk = () => { const does = goats().filter(g => g.inMilk && g.groupId === val('#tm')).map(g => g.name).join(', '); return !does ? [] : rows().map(r => fs.find(f => f.id === r.feedId)).map(f => f.risk === 'no' ? f.name + ' is not OK for does in milk. On this team: ' + does + '.' : f.risk === 'unchecked' ? f.name + ' is medicated and has not been checked for does in milk. On this team: ' + does + '. Read the tag first.' : f.milkDays ? f.name + ' has a ' + f.milkDays + '-day milk withdrawal. Do not sell milk from: ' + does + '.' : '').filter(Boolean); };
+  const up = () => { const l = lf(), b = $('#same'); b.hidden = !l; if (l) b.textContent = 'Same as ' + l.date; $('#fw').innerHTML = risk().map(t => `<div class="al">${esc(t)}</div>`).join(''); };
+  $('#tm').onchange = up; $$('#main [data-a]').forEach(e => e.oninput = up); up();
+  $('#same').onclick = () => { lf().rows.forEach(r => { const e = $('#main [data-f="' + r.feedId + '"]'); if (e) { e.querySelector('[data-u]').value = r.unit; e.querySelector('[data-a]').value = r.amount; } }); up(); };
+  $('#s').onclick = async () => { const g = val('#tm'), rs = rows(); if (!g) return alert('Pick a team.'); if (!rs.length) return alert('Enter at least one amount.'); const w = risk(); if (w.length && !confirm(w.join('\n\n') + '\n\nSave it anyway?')) return;
+    const date = val('#d') || today();
+    if (await save([entry('feeding', { groupId: g, rows: rs }, date)], 'Fed ' + team(g).name)) { const l = lf(); if (!l || date >= l.date) { S.snap.lastFed = S.snap.lastFed || {}; S.snap.lastFed[g] = { date, rows: rs.map(r => ({ feedId: r.feedId, amount: r.amount, unit: r.unit })) }; kvSet('snap', S.snap); } go('feed'); } };
+}
+function describe(e) { const d = e.data, who = e.type === 'feeding' ? (team(d.groupId).name || '') + ': ' + d.rows.map(r => r.amount + ' ' + r.label + ' ' + r.name).join(', ') : d.goatId ? gname(d.goatId) : d.goatIds ? (d.goatIds.length === 1 ? gname(d.goatIds[0]) : d.goatIds.length + ' goats') : d.rows ? (d.rows.length === 1 ? gname(d.rows[0].goatId) : d.rows.length + ' goats') : d.jobId ? ((S.snap && S.snap.jobs.find(j => j.id === d.jobId)) || {}).client || 'job' : d.groupId ? team(d.groupId).name : '';
+  return ({ observation: 'Note', weights: 'Weights', health: d.type, move: 'Move to ' + (team(d.toGroupId).name || ''), sitecheck: 'Site check', milk: 'Milk ' + d.session, feeding: 'Fed', photo: 'Photo' })[e.type] + ' \u00b7 ' + who + (d.note ? ': ' + d.note.slice(0, 60) : ''); }
 function queue() {
   $('#main').innerHTML = `<h2>Waiting to sync (${S.queue.length})</h2>${S.queue.map(e => `<div class="c"><b>${esc(describe(e))}</b><div class="m">${esc(e.date)} \u00b7 entered ${esc(new Date(e.at).toLocaleString())}</div>${e.error ? `<div class="al">The hub did not accept this: ${esc(e.error)}</div><button data-x="${e.n}">Delete from phone</button>` : ''}</div>`).join('') || '<div class="c">Everything on this phone has been saved to Goat Hub.</div>'}
     <button class="p w" id="sn">Sync now</button><p class="m">Herd list as of ${esc(when())}. This phone: ${esc(S.cfg.n)}. Don\u2019t delete the app while anything is waiting.</p>`;
